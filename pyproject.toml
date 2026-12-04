@@ -1,0 +1,154 @@
+# 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tradeforge"
+version = "0.1.0"
+description = "Event-driven market microstructure and algorithmic execution research platform with a C++ limit-order-book engine and Python research layer."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "TradeForge Contributors" }]
+keywords = [
+  "quantitative-finance",
+  "market-microstructure",
+  "limit-order-book",
+  "execution-algorithms",
+  "transaction-cost-analysis",
+  "algorithmic-trading",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: C++",
+  "Programming Language :: Python :: 3",
+  "Topic :: Office/Business :: Financial :: Investment",
+]
+dependencies = [
+  "numpy>=1.24",
+  "pandas>=2.0",
+  "pyarrow>=12.0",
+  "PyYAML>=6.0",
+  "duckdb>=0.9",
+  "typer>=0.9",
+  "rich>=13.0",
+  "matplotlib>=3.7",
+  "scikit-learn>=1.3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.4",
+  "pytest-cov>=4.1",
+  "hypothesis>=6.80",
+  "ruff>=0.5",
+  "mypy>=1.5",
+]
+api = ["fastapi>=0.100", "uvicorn>=0.23"]
+# The dashboard smoke test and `make screenshots` drive a real browser over
+# the DevTools Protocol. streamlit happens to bundle httpx and websockets,
+# but depending on that transitively would break the moment it stops.
+browser-check = ["httpx>=0.27", "websockets>=12.0"]
+capture = ["websockets>=14,<17"]
+dashboard = ["streamlit>=1.25"]
+full = ["fastapi>=0.100", "uvicorn>=0.23", "streamlit>=1.25"]
+
+[project.scripts]
+tradeforge = "tradeforge.interfaces.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tradeforge = ["py.typed", "_resources/configs/*.yaml", "_resources/sql/*.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+  "slow: marks tests as slow",
+  "cpp: requires the compiled C++ extension",
+  "network: requires network access",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["src/tradeforge"]
+omit = ["*/tests/*", "*/__main__.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "@abstractmethod",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "C4", "RUF"]
+ignore = [
+    # Typer and FastAPI both use call-in-default, which is the documented idiom.
+    "B008",
+    # Class-level mutable defaults are used deliberately in a few dataclasses
+    # where a factory would obscure the intent.
+    "RUF012",
+    # An if/else that assigns is frequently clearer than a nested conditional
+    # expression. Ruff's suggestion is sometimes a triple-nested ternary;
+    # readability wins over terseness here.
+    "SIM108",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Test names mirror the behaviour under test, which is not always snake_case
+# when the behaviour has a proper name (e.g. test_FIFO_consumption).
+"tests/*" = ["N802", "B011"]
+# The example and benchmark scripts insert `src/` into sys.path so they run from
+# a checkout without an install. That has to happen before the package import,
+# which is exactly what E402 flags.
+"examples/*" = ["E402"]
+"benchmarks/*" = ["E402"]
+
+[tool.mypy]
+# 3.12 rather than 3.11: numpy's bundled stubs use PEP 695 `type` statements,
+# which mypy refuses to parse under python_version = 3.11. The result was that
+# mypy aborted with "errors prevented further checking" after seven unrelated
+# complaints, so the type check was effectively disabled. 3.12 is a supported
+# version (requires-python is >=3.11) and lets the check actually run.
+python_version = "3.12"
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+disallow_any_generics = false
+check_untyped_defs = true
+no_implicit_optional = true
+ignore_missing_imports = false
+exclude = ["build/", "cpp/"]
+plugins = []
+
+# Third-party packages that genuinely ship no stubs and no `py.typed` marker.
+# Analysing their internals is impossible, so they are opaque; our own code
+# around them is still fully checked.
+#
+# Deliberately NOT in this list: fastapi, pydantic, streamlit, uvicorn. All four
+# ship `py.typed`, so ignoring them would silently disable checking of the whole
+# interface layer. CI installs `.[dev,full]` so they are present and analysed.
+[[tool.mypy.overrides]]
+module = [
+  "pandas.*",
+  "numpy.*",
+  "duckdb.*",
+  "matplotlib.*",
+  "sklearn.*",
+  "yaml.*",
+  "pyarrow.*",
+]
+ignore_missing_imports = true
